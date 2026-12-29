@@ -421,6 +421,7 @@ export type SidePane =
   | 'artifact'
   | 'plugin'
   | 'board'
+  | 'sideChat'
   | 'swarm'
 
 /**
@@ -500,14 +501,13 @@ const RETIRED_PANES: ReadonlySet<string> = new Set([
   'botWorkspace',
   'gitGraph',
   'gitGraph:',
-  'sideChat',
-  'sideChat:',
 ])
 
 const SINGLE_TABS: readonly SidePane[] = [
   'files',
   'git',
   'board',
+  'sideChat',
   'swarm',
   'requests',
   'artifacts',

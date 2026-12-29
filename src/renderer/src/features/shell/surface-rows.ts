@@ -1,6 +1,7 @@
 import type { IconSvgElement } from '@hugeicons/react'
 import {
   BrowserIcon,
+  BubbleChatQuestionIcon,
   ComputerIcon,
   ComputerPhoneSyncIcon,
   ComputerTerminal01Icon,
@@ -23,6 +24,7 @@ import { REQUESTS_ICON } from '@renderer/features/requests/icon'
 import { readsModelRequests } from '@renderer/features/requests/support'
 import { effectiveBrowserPanelEngine } from '@shared/browser'
 import { countSwarmActivity } from '@shared/swarm'
+import { dockSide } from '@renderer/features/side-window/side-actions'
 import { SWARM_ICON } from '@renderer/features/swarm/swarm-icon'
 import { useSwarmContext } from '@renderer/features/swarm/use-swarm'
 import { useSwarmApprovals } from '@renderer/features/swarm/use-swarm-approvals'
@@ -36,6 +38,7 @@ import { useDevicesStore } from '@renderer/stores/devices'
 import { useTerminalAllowed } from '@renderer/stores/hosts'
 import { usePluginSurfaces, type PluginSurface } from '@renderer/stores/plugin-surfaces'
 import { hostOfSession, useSessionsStore } from '@renderer/stores/sessions'
+import { hasSideChats } from '@renderer/stores/sides'
 import { createTerminal } from '@renderer/stores/terminals'
 import { useThreadsStore } from '@renderer/stores/threads'
 import {
@@ -63,6 +66,7 @@ export type SurfaceRowId =
   | 'files'
   | 'git'
   | 'board'
+  | 'sideChat'
   | 'swarm'
   | 'artifacts'
   | 'requests'
@@ -76,6 +80,7 @@ export const SURFACE_ICON: Record<SurfaceRowId | SingleTab, IconSvgElement> = {
   files: FILES_ICON,
   git: GitBranchIcon,
   board: DashboardSquare02Icon,
+  sideChat: BubbleChatQuestionIcon,
   swarm: SWARM_ICON,
   artifacts: StackStarIcon,
   requests: REQUESTS_ICON,
@@ -93,6 +98,7 @@ const ROWS: { id: SurfaceRowId; key: string | null; group: 0 | 1 }[] = [
   { id: 'files', key: 'F', group: 1 },
   { id: 'git', key: 'G', group: 1 },
   { id: 'board', key: 'B', group: 1 },
+  { id: 'sideChat', key: null, group: 1 },
   { id: 'swarm', key: null, group: 1 },
   { id: 'artifacts', key: 'A', group: 1 },
   { id: 'requests', key: 'R', group: 1 },
@@ -160,11 +166,12 @@ export function useSurfaceRows(panel: string, projectPath: string | null): Surfa
         ? newSessionPanelHost(panel)
         : null
   const remote = hostId !== null
-  const { isLocalSummary, agentId, origin, botId, botVisibility } = useSessionsStore(
+  const { isLocalSummary, agentId, origin, botId, botVisibility, sideChat } = useSessionsStore(
     useShallow((s) => {
       const summary = sessionId ? s.byId[sessionId] : undefined
       return {
         isLocalSummary: !!summary && hostOfSession(summary) === null,
+        sideChat: hasSideChats(summary),
         agentId: summary?.agentId,
         origin: summary?.origin,
         botId: summary?.bot?.botId,
@@ -223,14 +230,17 @@ export function useSurfaceRows(panel: string, projectPath: string | null): Surfa
     files: hasProject ? null : 'noProject',
     git: hasProject ? null : 'noProject',
     board: sessionId || hasProject ? null : 'noProject',
+    sideChat: null,
     swarm: null,
     artifacts: null,
     requests: !sessionId ? 'firstMessage' : readsModelRequests(agentId) ? null : 'noRequests',
     computer: computer ? null : isWeb ? 'webComputer' : 'computer',
   }
+  const sideShortcut = useFormattedShortcut('sideChat')
   const swarmShortcut = useFormattedShortcut('toggleSwarm')
   return ROWS.filter(
     (row) =>
+      (row.id !== 'sideChat' || sideChat) &&
       (row.id !== 'swarm' || swarm.hasSwarm) &&
       (!subagent || row.id !== 'board') &&
       (!botWork || (row.id !== 'terminal' && row.id !== 'browser' && row.id !== 'devices')) &&
@@ -239,7 +249,7 @@ export function useSurfaceRows(panel: string, projectPath: string | null): Surfa
     ...row,
     icon: SURFACE_ICON[row.id],
     label: t(`surfaces.list.${row.id}`),
-    shortcut: row.id === 'swarm' ? swarmShortcut : null,
+    shortcut: row.id === 'swarm' ? swarmShortcut : row.id === 'sideChat' ? sideShortcut : null,
     off: reasons[row.id] ? t(OFF_TEXT[reasons[row.id]!]) : null,
     offShort: reasons[row.id] ? t(offShortKey(reasons[row.id]!)) : null,
     live: (row.id === 'computer' && computer) || (row.id === 'swarm' && swarmActive),
@@ -382,6 +392,8 @@ export function startSurface(panel: string, projectPath: string | null, id: Surf
       .catch((error: unknown) => console.error('Could not open a tab', error))
   } else if (id === 'devices' || id === 'requests' || id === 'computer' || id === 'swarm') {
     if (sessionId) toggleSidePane(panel, id, true)
+  } else if (id === 'sideChat') {
+    if (sessionId && hasSideChats(summary)) dockSide(sessionId)
   } else if (id === 'board') {
     if (!sessionId && !projectPath) return
     if (botMain) toggleBoard(panel, true, { allowFloating: false })

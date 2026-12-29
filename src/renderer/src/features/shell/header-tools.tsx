@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } fro
 import type { IconSvgElement } from '@hugeicons/react'
 import {
   ArrowDown01Icon,
-  BubbleChatQuestionIcon,
   Cancel01Icon,
   MoreHorizontalIcon,
   SidebarRightIcon,
@@ -313,7 +312,7 @@ function useBarTools({
   if (side && sessionId) {
     tools.push({
       id: 'side',
-      icon: BubbleChatQuestionIcon,
+      icon: SURFACE_ICON.sideChat,
       ...side,
       shortcut: sideShortcut,
       onSelect: () => {

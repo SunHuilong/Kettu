@@ -118,7 +118,11 @@ export function reopenSidePanel(panel: string, projectPath: string | null): bool
     if (kind === 'board' && !sessionId && !projectPath) return false
     if (
       !sessionId &&
-      (kind === 'devices' || kind === 'requests' || kind === 'computer' || kind === 'swarm')
+      (kind === 'devices' ||
+        kind === 'requests' ||
+        kind === 'computer' ||
+        kind === 'sideChat' ||
+        kind === 'swarm')
     ) {
       return false
     }

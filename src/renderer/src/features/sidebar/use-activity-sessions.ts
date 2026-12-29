@@ -10,7 +10,7 @@ import {
 import { useProjectsStore } from '@renderer/stores/projects'
 import { activityBucketVersion, useSessionsStore } from '@renderer/stores/sessions'
 import { useSettingsStore } from '@renderer/stores/settings'
-import { shownSides, useSidesStore } from '@renderer/stores/sides'
+import { shownSideChatPanel, shownSides, useSidesStore } from '@renderer/stores/sides'
 import { useTasksStore } from '@renderer/stores/tasks'
 import { shownLayoutSessions, useViewStore } from '@renderer/stores/view'
 import {
@@ -61,13 +61,14 @@ interface ActivityOptions {
 function activeSideIdsKey(
   activeKey: string,
   bySession: ReturnType<typeof useSidesStore.getState>['bySession'],
+  docked: string | null,
 ): string {
   if (!activeKey) return ''
   const ids = activeKey.split('\n')
   const openSides: string[] = []
   for (const id of ids) {
     const win = bySession[id]
-    if (win?.open && win.shown !== null) openSides.push(win.shown)
+    if (win?.shown && !win.openingFresh && (win.open || docked === id)) openSides.push(win.shown)
   }
   return openSides.join('\n')
 }
@@ -82,7 +83,8 @@ function useActivityOptions(): ActivityOptions {
   const hostOrder = useViewStore((s) => s.hostOrder)
   const hostWorkspaces = useSettingsStore((s) => s.settings.hostWorkspaces)
   const activeKey = useViewStore(activeSessionIdsKey)
-  const activeSideKey = useSidesStore((s) => activeSideIdsKey(activeKey, s.bySession))
+  const docked = useViewStore(shownSideChatPanel)
+  const activeSideKey = useSidesStore((s) => activeSideIdsKey(activeKey, s.bySession, docked))
   const activeTaskKey = useViewStore(activeTaskIdKey)
   const activeBotId = useViewStore(activeBotIdKey)
   const activeBotSessionId = useBotsStore((s) =>
@@ -198,7 +200,11 @@ function getSharedActivityCounts(): ActivityCounts {
   const hostOrder = viewState.hostOrder
   const hostWorkspaces = useSettingsStore.getState().settings.hostWorkspaces
   const activeKey = activeSessionIdsKey(viewState)
-  const activeSideKey = activeSideIdsKey(activeKey, useSidesStore.getState().bySession)
+  const activeSideKey = activeSideIdsKey(
+    activeKey,
+    useSidesStore.getState().bySession,
+    shownSideChatPanel(viewState),
+  )
   const activeTaskKey = activeTaskIdKey(viewState)
   const activeBotId = activeBotIdKey(viewState)
   const activeBotSessionId = activeBotId

@@ -37,6 +37,7 @@ const SIDE_KINDS = [
   'artifact',
   'plugin',
   'board',
+  'sideChat',
   'swarm',
 ] as const
 

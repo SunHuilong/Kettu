@@ -244,6 +244,7 @@
       "files": "Files",
       "git": "Git",
       "board": "Board",
+      "sideChat": "Side chat",
       "swarm": "Swarm",
       "requests": "Requests",
       "computer": "Computer",

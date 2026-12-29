@@ -5,10 +5,12 @@ import { sideChatsOf, useSessionsStore } from '@renderer/stores/sessions'
 import {
   askedAmong,
   hasSideChats,
+  shownSideChatPanel,
   sideNews,
   useSidesStore,
   useSideWindow,
 } from '@renderer/stores/sides'
+import { useViewStore } from '@renderer/stores/view'
 import { loadSides, sideName } from './side-actions'
 
 /** The side chats of a session that were asked something, the one asked last first. */
@@ -31,7 +33,8 @@ export function useSideTool(sessionId: string | null) {
   const { t } = useTranslation('session')
   const has = useSessionsStore((s) => sessionId !== null && hasSideChats(s.byId[sessionId]))
   const sides = useAskedSides(sessionId ?? '')
-  const open = useSideWindow(sessionId ?? '', (window) => window.open)
+  const docked = useViewStore((s) => !!sessionId && shownSideChatPanel(s) === sessionId)
+  const open = useSideWindow(sessionId ?? '', (window) => window.open) || docked
   const news = open ? null : sideNews(sides)
   if (!has) return null
   const said =

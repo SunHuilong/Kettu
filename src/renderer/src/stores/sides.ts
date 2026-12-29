@@ -4,9 +4,9 @@
 import { create } from 'zustand'
 import type { SessionSummary } from '@shared/agent-host'
 import type { SideSessions, SideWay } from '@shared/side-sessions'
-import { readJson, writeJson } from '@renderer/lib/storage'
 import { isSummaryBotWorkReadOnly } from './bots'
 import { useSessionsStore } from './sessions'
+import { shownPanel, useViewStore } from './view'
 
 /** How a new side chat of a session would answer; `old` when its host knows no side chats yet. */
 export interface SideSetup extends Pick<SideSessions, 'readOnly' | 'rereads'> {
@@ -14,6 +14,7 @@ export interface SideSetup extends Pick<SideSessions, 'readOnly' | 'rereads'> {
 }
 
 export interface SideWindow {
+  /** Only the floating window. The side panel owns its selected tab. */
   open: boolean
   /** The side chat it shows; null before there is one. */
   shown: string | null
@@ -50,7 +51,6 @@ export const SIDE_HOME: SidePlace = {
 }
 
 const PLACE_KEY = 'kettu.side-window.v1'
-const DOCK_KEY = 'kettu.side-dock.v1'
 // Questions not sent from the side panel's side chat, with their images, which nothing reads now.
 const OLD_DRAFT = 'side-draft:'
 
@@ -69,7 +69,6 @@ const CLOSED: SideWindow = {
 interface SidesStore {
   bySession: Record<string, SideWindow>
   place: SidePlace
-  dock: { enabled: boolean; width: number }
   /** The side chat the keyboard is in, whose keys and events the session around it leaves alone. */
   active: string | null
   /** A side chat whose composer sends what it holds, or takes the focus, once it is there. */
@@ -81,7 +80,6 @@ interface SidesStore {
 export const useSidesStore = create<SidesStore>()(() => ({
   bySession: {},
   place: readPlace(),
-  dock: readDock(),
   active: null,
   arriving: null,
   leaving: [],
@@ -125,12 +123,22 @@ export function hasSideChats(summary: SessionSummary | undefined): boolean {
   )
 }
 
+/** Only the selected tab of the visible panel counts as reading a side chat. */
+export function shownSideChatPanel(view: ReturnType<typeof useViewStore.getState>): string | null {
+  const panel = shownPanel(view)
+  return panel && view.sidePane[panel] === 'sideChat' ? panel : null
+}
+
+export function sideIsOpen(sessionId: string): boolean {
+  return sideWindowOf(sessionId).open || shownSideChatPanel(useViewStore.getState()) === sessionId
+}
+
 /** The side chats of these sessions that show, which their hosts count as seen. */
 export function shownSides(sessionIds: readonly string[]): string[] {
   const { byId } = useSessionsStore.getState()
   return sessionIds.flatMap((id) => {
-    const { open, shown, openingFresh } = sideWindowOf(id)
-    return open && !openingFresh && shown !== null && byId[shown]?.side ? [shown] : []
+    const { shown, openingFresh } = sideWindowOf(id)
+    return shown !== null && !openingFresh && byId[shown]?.side && sideIsOpen(id) ? [shown] : []
   })
 }
 
@@ -159,21 +167,7 @@ export function sideNews(sides: readonly SessionSummary[]): SideNews {
   return sides.some((side) => side.attention === 'unread') ? 'news' : null
 }
 
-// The dock and the floating window remember their widths independently.
-
-function readDock(): SidesStore['dock'] {
-  const saved = readJson<Partial<SidesStore['dock']> | null>(DOCK_KEY, null)
-  return {
-    enabled: saved?.enabled === true,
-    width: isLength(saved?.width, SIDE_MIN.width) ? saved.width : SIDE_HOME.width,
-  }
-}
-
-export function setSideDock(changes: Partial<SidesStore['dock']>): void {
-  const dock = { ...useSidesStore.getState().dock, ...changes }
-  useSidesStore.setState({ dock })
-  writeJson(DOCK_KEY, dock)
-}
+// The place, which this computer remembers.
 
 function readPlace(): SidePlace {
   try {

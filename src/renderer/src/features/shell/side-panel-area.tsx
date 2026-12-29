@@ -29,6 +29,7 @@ import {
 import { useToastArea } from '@renderer/components/ui/toast'
 import { terminalFolderOptions } from '@renderer/features/terminal/terminal-folders'
 import { LinkSessionContext } from '@renderer/features/session/open-link'
+import { floatSide } from '@renderer/features/side-window/side-actions'
 import { hostOfPath } from '@renderer/lib/host-paths'
 import { layoutStorage } from '@renderer/lib/storage'
 import { cn } from '@renderer/lib/utils'
@@ -113,6 +114,7 @@ const DevicesPane = lazyPart(() => import('@renderer/features/devices/devices-pa
 const ComputerPane = lazyPart(() => import('@renderer/features/computer/computer-pane'))
 const RequestsPane = lazyPart(() => import('@renderer/features/requests/requests-pane'))
 const BoardPane = lazyPart(() => import('@renderer/features/board/board-pane'))
+const SideWindow = lazyPart(() => import('@renderer/features/side-window/side-window'))
 const SwarmPane = lazyPart(() => import('@renderer/features/swarm/swarm-pane'))
 const GitPane = lazyPart(() => import('@renderer/features/git/pane/git-pane'))
 const ArtifactsListPane = lazyPart(() => import('@renderer/features/artifacts/side-list'))
@@ -139,6 +141,7 @@ const SIDE_PANE_ATTR: Record<SidePane, string> = {
   artifact: 'artifact',
   plugin: 'plugin',
   board: 'board',
+  sideChat: 'side-chat',
   swarm: 'swarm',
 }
 
@@ -988,6 +991,14 @@ export function SidePanelArea({
                             <BoardPane sessionId={renderPanel} projectPath={renderProjectPath} />
                           ) : (
                             <UnavailablePane kind="board" reason="noProject" />
+                          )
+                        ) : held === 'sideChat' ? (
+                          pane === 'sideChat' && (
+                            <SideWindow
+                              key={renderPanel}
+                              sessionId={renderPanel}
+                              onFloat={() => floatSide(renderPanel, compactPane || folded)}
+                            />
                           )
                         ) : held === 'swarm' ? (
                           panelSession(renderPanel) ? (

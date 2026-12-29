@@ -19,16 +19,19 @@ import { readDraft, writeDraft } from '@renderer/features/session/composer/draft
 import { userText } from '@renderer/features/session/entries/user-text'
 import { errorCode, errorMessage, host } from '@renderer/lib/host'
 import { i18n } from '@renderer/lib/i18n'
+import { readJson, writeJson } from '@renderer/lib/storage'
 import { sideChatsOf, useSessionsStore } from '@renderer/stores/sessions'
 import {
   askedAmong,
   setSideWindow,
+  sideIsOpen,
   sideWindowOf,
   useSidesStore,
   type SideSetup,
+  type SideWindow,
 } from '@renderer/stores/sides'
 import { useThreadsStore } from '@renderer/stores/threads'
-import { openSession } from '@renderer/stores/view'
+import { closeSidePanel, openSession, toggleSidePane, useViewStore } from '@renderer/stores/view'
 
 /** A passage of the main conversation, as its selection gives it. */
 export type AskedPassage = DraftQuoteInput & SidePassage
@@ -91,6 +94,38 @@ async function openBlank(sessionId: string): Promise<string> {
   return side.id
 }
 
+// Existing chats keep their place. The last choice is the default for the next one.
+const DOCK_KEY = 'kettu.side-dock.v1'
+let preferPanel = readJson<{ enabled: boolean } | null>(DOCK_KEY, null)?.enabled === true
+
+function placeSide(sessionId: string, docked: boolean): void {
+  preferPanel = docked
+  writeJson(DOCK_KEY, { enabled: docked })
+  setSideWindow(sessionId, { open: !docked })
+}
+
+export function dockSide(sessionId: string): void {
+  placeSide(sessionId, true)
+  toggleSidePane(sessionId, 'sideChat', true)
+}
+
+/** Let the tab strip pick its neighbour unless the panel would cover the floating chat. */
+export function floatSide(sessionId: string, coversMain: boolean): void {
+  placeSide(sessionId, false)
+  emitAppEvent({ kind: 'close-side-tab' })
+  const view = useViewStore.getState()
+  if (coversMain || view.sidePane[sessionId] === 'surfaces') closeSidePanel(sessionId)
+  else if (view.sidePaneMaximized) useViewStore.setState({ sidePaneMaximized: false })
+}
+
+function revealSide(sessionId: string, changes: Partial<SideWindow>): void {
+  const docked =
+    useViewStore.getState().sideTabs[sessionId]?.includes('sideChat') ||
+    (!sideWindowOf(sessionId).open && preferPanel)
+  setSideWindow(sessionId, { ...changes, open: !docked })
+  if (docked) toggleSidePane(sessionId, 'sideChat', true)
+}
+
 interface OpenOptions {
   /** A side chat of its own, even when the window shows one. */
   fresh?: boolean
@@ -104,10 +139,9 @@ interface OpenOptions {
  * its own; while it is open, the passage goes into the side chat it shows.
  */
 export function openSide(sessionId: string, options: OpenOptions = {}): void {
-  const { open } = sideWindowOf(sessionId)
-  const fresh = options.fresh ?? (!open && options.passage !== undefined)
+  const fresh = options.fresh ?? (!sideIsOpen(sessionId) && options.passage !== undefined)
   const seq = nextOpenSeq(sessionId)
-  setSideWindow(sessionId, { open: true, openingFresh: fresh, error: null })
+  revealSide(sessionId, { openingFresh: fresh || !sideWindowOf(sessionId).shown, error: null })
   void show(sessionId, { ...options, fresh }, seq).catch((error: unknown) => {
     if (openSeq.get(sessionId) !== seq) return
     setSideWindow(sessionId, { openingFresh: false, error: errorMessage(error) })
@@ -162,7 +196,8 @@ function quoteInto(draft: string, quote: DraftQuoteInput, emit = true): void {
 
 /** Closes the window and gives the keyboard back to the main conversation; what runs goes on. */
 export function hideSide(sessionId: string): void {
-  if (!sideWindowOf(sessionId).open) return
+  if (!sideIsOpen(sessionId)) return
+  toggleSidePane(sessionId, 'sideChat', false)
   nextOpenSeq(sessionId)
   heldPassages.delete(sessionId)
   const { active } = useSidesStore.getState()
@@ -173,7 +208,7 @@ export function hideSide(sessionId: string): void {
 }
 
 export function toggleSide(sessionId: string): void {
-  if (sideWindowOf(sessionId).open) hideSide(sessionId)
+  if (sideIsOpen(sessionId)) hideSide(sessionId)
   else openSide(sessionId)
 }
 
@@ -183,7 +218,7 @@ export function newSide(sessionId: string): void {
 
 export function pickSide(sessionId: string, sideId: string): void {
   nextOpenSeq(sessionId)
-  setSideWindow(sessionId, { open: true, shown: sideId, openingFresh: false, error: null })
+  revealSide(sessionId, { shown: sideId, openingFresh: false, error: null })
   useSidesStore.setState({ arriving: { id: sideId, send: false } })
   if (!useSessionsStore.getState().byId[sideId]) {
     void loadSides(sessionId).catch(() => {})
@@ -216,6 +251,7 @@ export async function keepSide(sessionId: string, sideId: string): Promise<void>
   try {
     const kept = await host('sessions.sideKeep', { sessionId: sideId })
     nextOpenSeq(sessionId)
+    toggleSidePane(sessionId, 'sideChat', false)
     setSideWindow(sessionId, { open: false, shown: null, openingFresh: false })
     useSidesStore.setState({ active: null })
     useSessionsStore.getState().upsert(kept)
@@ -233,6 +269,7 @@ export async function openApart(sessionId: string): Promise<void> {
   if (passage) quoteInto(apart.id, { ...passage, sessionId })
   heldPassages.delete(sessionId)
   nextOpenSeq(sessionId)
+  toggleSidePane(sessionId, 'sideChat', false)
   setSideWindow(sessionId, { open: false, openingFresh: false })
   openSession(apart.id, apart.projectPath)
 }

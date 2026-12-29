@@ -1,4 +1,10 @@
 /* Both layouts share one session. Only a floating chat sits above the thread. */
+.ks-side-area {
+  position: absolute;
+  inset: var(--top-bar) 0 0;
+  z-index: 30;
+  pointer-events: none;
+}
 .ks-side-window {
   --side-prose: var(--thread-prose-size);
   --thread-column: 100%;
@@ -6,7 +12,8 @@
 
   position: relative;
   display: flex;
-  flex: none;
+  flex: 1;
+  min-height: 0;
   flex-direction: column;
   contain: layout style;
   outline: none;
@@ -17,8 +24,7 @@
   --background: var(--bg-raised);
 
   position: absolute;
-  z-index: 30;
-  /* Keep the scroll range until useSideFrame applies the floating height. */
+  pointer-events: auto;
   max-height: 100%;
   border-radius: calc(var(--radius) * 8 / 3);
   background: var(--bg-raised);
@@ -31,30 +37,6 @@
 .ks-side-window[data-dragging] {
   user-select: none;
   cursor: grabbing;
-}
-.ks-side-window[data-docked][data-dragging] {
-  cursor: col-resize;
-}
-.ks-side__divider {
-  position: absolute;
-  inset: 0 auto 0 -4px;
-  z-index: 3;
-  width: 9px;
-  touch-action: none;
-  cursor: col-resize;
-  user-select: none;
-  outline: none;
-}
-.ks-side__divider::before {
-  position: absolute;
-  inset: 0 4px;
-  content: '';
-  background: var(--border-subtle);
-}
-.ks-side__divider:is(:hover, :focus-visible)::before,
-.ks-side-window[data-dragging] .ks-side__divider::before {
-  inset-inline: 3px;
-  background: var(--control-on);
 }
 @keyframes ks-side-in {
   from {

@@ -52,11 +52,12 @@ import { errorMessage } from '@renderer/lib/host'
 import { useFormattedShortcut } from '@renderer/lib/shortcuts'
 import { agentName } from '@renderer/stores/agents'
 import { hostOfSession, useSessionsStore } from '@renderer/stores/sessions'
-import { setSideDock, sideAsked, useSideWindow, useSidesStore } from '@renderer/stores/sides'
+import { sideAsked, sideWindowOf, useSideWindow, useSidesStore } from '@renderer/stores/sides'
 import { useThreadsStore } from '@renderer/stores/threads'
 import {
   asksHere,
   deleteSide,
+  dockSide,
   heldPassage,
   hideSide,
   keepSide,
@@ -73,8 +74,15 @@ import { EDGES, useSideFrame } from './use-side-frame'
 import { useAskedSides } from './use-sides'
 import './side-window.css'
 
-/** Keep the same session and composer mounted when the window docks or floats. */
-export default function SideWindow({ sessionId }: { sessionId: string }) {
+/** The same side conversation, in a floating window or a tab of the session's panel. */
+export default function SideWindow({
+  sessionId,
+  onFloat,
+}: {
+  sessionId: string
+  onFloat?: () => void
+}) {
+  const docked = !!onFloat
   const { t } = useTranslation(['session', 'common'])
   const shortcut = useFormattedShortcut('sideChat')
   const shown = useSideWindow(sessionId, (window) => window.shown)
@@ -85,7 +93,13 @@ export default function SideWindow({ sessionId }: { sessionId: string }) {
   })
   const setup = useSideWindow(sessionId, (window) => window.setup)
   const error = useSideWindow(sessionId, (window) => window.error)
-  const { frame, docked, fits, onMoveStart, onResizeStart, onReset, divider } = useSideFrame()
+  const { frame, onMoveStart, onResizeStart, onReset } = useSideFrame(docked)
+  // The panel can open a tab from its list or restore one on launch.
+  useEffect(() => {
+    if (!docked) return
+    const current = sideWindowOf(sessionId)
+    if (!current.shown && !current.openingFresh && !current.error) openSide(sessionId)
+  }, [docked, sessionId])
   const focus = useSideFocus(sessionId, side?.id ?? null, frame)
   useArrival(side?.id ?? null)
   const here = useMemo(
@@ -115,19 +129,19 @@ export default function SideWindow({ sessionId }: { sessionId: string }) {
         }}
       >
         <SideHead sessionId={sessionId} side={side} />
-        {fits && (
+        <Tool
+          icon={docked ? PictureInPictureOnIcon : SidebarRightIcon}
+          label={docked ? t('side.float') : t('side.dock')}
+          onClick={onFloat ?? (() => dockSide(sessionId))}
+        />
+        {!docked && (
           <Tool
-            icon={docked ? PictureInPictureOnIcon : SidebarRightIcon}
-            label={docked ? t('side.float') : t('side.dock')}
-            onClick={() => setSideDock({ enabled: !docked })}
+            icon={MinusSignIcon}
+            label={t('side.hide')}
+            shortcut={shortcut}
+            onClick={() => hideSide(sessionId)}
           />
         )}
-        <Tool
-          icon={MinusSignIcon}
-          label={t('side.hide')}
-          shortcut={shortcut}
-          onClick={() => hideSide(sessionId)}
-        />
       </div>
       {readable ? (
         <PaneContext value={pane}>
@@ -156,16 +170,7 @@ export default function SideWindow({ sessionId }: { sessionId: string }) {
           )}
         </div>
       )}
-      {docked ? (
-        <div
-          className="ks-side__divider"
-          role="separator"
-          aria-orientation="vertical"
-          aria-label={t('side.resize')}
-          tabIndex={0}
-          {...divider}
-        />
-      ) : (
+      {!docked &&
         EDGES.map((edge) => (
           <span
             key={edge}
@@ -174,8 +179,7 @@ export default function SideWindow({ sessionId }: { sessionId: string }) {
             data-edge={edge}
             onPointerDown={(event) => onResizeStart(event, edge)}
           />
-        ))
-      )}
+        ))}
     </section>
   )
 }
