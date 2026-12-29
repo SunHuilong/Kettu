@@ -4,6 +4,7 @@
 import { create } from 'zustand'
 import type { SessionSummary } from '@shared/agent-host'
 import type { SideSessions, SideWay } from '@shared/side-sessions'
+import { readJson, writeJson } from '@renderer/lib/storage'
 import { isSummaryBotWorkReadOnly } from './bots'
 import { useSessionsStore } from './sessions'
 
@@ -48,6 +49,14 @@ export const SIDE_HOME: SidePlace = {
   height: null,
 }
 
+const PLACE_KEY = 'kettu.side-window.v1'
+const DOCK_KEY = 'kettu.side-dock.v1'
+// Questions not sent from the side panel's side chat, with their images, which nothing reads now.
+const OLD_DRAFT = 'side-draft:'
+
+const isLength = (value: unknown, least: number): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= least
+
 const CLOSED: SideWindow = {
   open: false,
   shown: null,
@@ -60,6 +69,7 @@ const CLOSED: SideWindow = {
 interface SidesStore {
   bySession: Record<string, SideWindow>
   place: SidePlace
+  dock: { enabled: boolean; width: number }
   /** The side chat the keyboard is in, whose keys and events the session around it leaves alone. */
   active: string | null
   /** A side chat whose composer sends what it holds, or takes the focus, once it is there. */
@@ -71,6 +81,7 @@ interface SidesStore {
 export const useSidesStore = create<SidesStore>()(() => ({
   bySession: {},
   place: readPlace(),
+  dock: readDock(),
   active: null,
   arriving: null,
   leaving: [],
@@ -148,15 +159,21 @@ export function sideNews(sides: readonly SessionSummary[]): SideNews {
   return sides.some((side) => side.attention === 'unread') ? 'news' : null
 }
 
-// The place, which this computer remembers.
+// The dock and the floating window remember their widths independently.
 
-const PLACE_KEY = 'kettu.side-window.v1'
+function readDock(): SidesStore['dock'] {
+  const saved = readJson<Partial<SidesStore['dock']> | null>(DOCK_KEY, null)
+  return {
+    enabled: saved?.enabled === true,
+    width: isLength(saved?.width, SIDE_MIN.width) ? saved.width : SIDE_HOME.width,
+  }
+}
 
-// Questions not sent from the side panel's side chat, with their images, which nothing reads now.
-const OLD_DRAFT = 'side-draft:'
-
-const isLength = (value: unknown, least: number): value is number =>
-  typeof value === 'number' && Number.isFinite(value) && value >= least
+export function setSideDock(changes: Partial<SidesStore['dock']>): void {
+  const dock = { ...useSidesStore.getState().dock, ...changes }
+  useSidesStore.setState({ dock })
+  writeJson(DOCK_KEY, dock)
+}
 
 function readPlace(): SidePlace {
   try {

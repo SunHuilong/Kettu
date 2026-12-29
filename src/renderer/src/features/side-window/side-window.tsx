@@ -21,6 +21,8 @@ import {
   MoreHorizontalIcon,
   PencilEdit01Icon,
   PencilEdit02Icon,
+  PictureInPictureOnIcon,
+  SidebarRightIcon,
   Tick02Icon,
 } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
@@ -50,7 +52,7 @@ import { errorMessage } from '@renderer/lib/host'
 import { useFormattedShortcut } from '@renderer/lib/shortcuts'
 import { agentName } from '@renderer/stores/agents'
 import { hostOfSession, useSessionsStore } from '@renderer/stores/sessions'
-import { sideAsked, useSideWindow, useSidesStore } from '@renderer/stores/sides'
+import { setSideDock, sideAsked, useSideWindow, useSidesStore } from '@renderer/stores/sides'
 import { useThreadsStore } from '@renderer/stores/threads'
 import {
   asksHere,
@@ -71,12 +73,10 @@ import { EDGES, useSideFrame } from './use-side-frame'
 import { useAskedSides } from './use-sides'
 import './side-window.css'
 
-/**
- * The window of a session's side chats: it comes out of the bottom right corner over whatever is
- * there, and nothing under it moves. What it shows is a session like any other, smaller.
- */
+/** Keep the same session and composer mounted when the window docks or floats. */
 export default function SideWindow({ sessionId }: { sessionId: string }) {
   const { t } = useTranslation(['session', 'common'])
+  const shortcut = useFormattedShortcut('sideChat')
   const shown = useSideWindow(sessionId, (window) => window.shown)
   const openingFresh = useSideWindow(sessionId, (window) => window.openingFresh)
   const side = useSessionsStore((s) => {
@@ -85,7 +85,7 @@ export default function SideWindow({ sessionId }: { sessionId: string }) {
   })
   const setup = useSideWindow(sessionId, (window) => window.setup)
   const error = useSideWindow(sessionId, (window) => window.error)
-  const { frame, onMoveStart, onResizeStart, onReset } = useSideFrame()
+  const { frame, docked, fits, onMoveStart, onResizeStart, onReset, divider } = useSideFrame()
   const focus = useSideFocus(sessionId, side?.id ?? null, frame)
   useArrival(side?.id ?? null)
   const here = useMemo(
@@ -101,6 +101,7 @@ export default function SideWindow({ sessionId }: { sessionId: string }) {
       tabIndex={-1}
       aria-label={t('side.title')}
       data-side-window=""
+      data-docked={docked || undefined}
       data-kettu-pane="side-chat"
       className="ks-side-window"
       {...focus}
@@ -108,12 +109,25 @@ export default function SideWindow({ sessionId }: { sessionId: string }) {
     >
       <div
         className="ks-side__head"
-        onPointerDown={onMoveStart}
+        onPointerDown={docked ? undefined : onMoveStart}
         onDoubleClick={(event) => {
-          if (!(event.target as Element).closest('button, input')) onReset()
+          if (!docked && !(event.target as Element).closest('button, input')) onReset()
         }}
       >
         <SideHead sessionId={sessionId} side={side} />
+        {fits && (
+          <Tool
+            icon={docked ? PictureInPictureOnIcon : SidebarRightIcon}
+            label={docked ? t('side.float') : t('side.dock')}
+            onClick={() => setSideDock({ enabled: !docked })}
+          />
+        )}
+        <Tool
+          icon={MinusSignIcon}
+          label={t('side.hide')}
+          shortcut={shortcut}
+          onClick={() => hideSide(sessionId)}
+        />
       </div>
       {readable ? (
         <PaneContext value={pane}>
@@ -142,15 +156,26 @@ export default function SideWindow({ sessionId }: { sessionId: string }) {
           )}
         </div>
       )}
-      {EDGES.map((edge) => (
-        <span
-          key={edge}
-          aria-hidden
-          className="ks-side__edge"
-          data-edge={edge}
-          onPointerDown={(event) => onResizeStart(event, edge)}
+      {docked ? (
+        <div
+          className="ks-side__divider"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={t('side.resize')}
+          tabIndex={0}
+          {...divider}
         />
-      ))}
+      ) : (
+        EDGES.map((edge) => (
+          <span
+            key={edge}
+            aria-hidden
+            className="ks-side__edge"
+            data-edge={edge}
+            onPointerDown={(event) => onResizeStart(event, edge)}
+          />
+        ))
+      )}
     </section>
   )
 }
@@ -270,7 +295,6 @@ function Tool({
 /** The title bar: which side chat it is and the others, and what can be done with it. */
 function SideHead({ sessionId, side }: { sessionId: string; side: SessionSummary | undefined }) {
   const { t } = useTranslation(['session', 'common', 'sidebar'])
-  const shortcut = useFormattedShortcut('sideChat')
   const sides = useAskedSides(sessionId)
   const digesting = useSideWindow(sessionId, (window) => window.digesting)
   const canAsk = useSideWindow(sessionId, (window) => asksHere(window.setup))
@@ -370,12 +394,6 @@ function SideHead({ sessionId, side }: { sessionId: string; side: SessionSummary
           </DropdownMenu>
         </>
       )}
-      <Tool
-        icon={MinusSignIcon}
-        label={t('side.hide')}
-        shortcut={shortcut}
-        onClick={() => hideSide(sessionId)}
-      />
     </>
   )
 }

@@ -1,36 +1,60 @@
-/* The side chat's window: it lies over the bottom right corner of the session and moves nothing
-   under it. What it holds is a session, one size smaller. */
-
-.ks-side-area {
-  position: absolute;
-  inset: var(--top-bar) 0 0;
-  z-index: 30;
-  pointer-events: none;
-}
+/* Both layouts share one session. Only a floating chat sits above the thread. */
 .ks-side-window {
-  --side-prose: calc(var(--thread-prose-size) - 0.5px);
-  --bg-app: var(--bg-raised);
-  --background: var(--bg-raised);
+  --side-prose: var(--thread-prose-size);
   --thread-column: 100%;
   --thread-fox: var(--control-on);
 
-  position: absolute;
+  position: relative;
   display: flex;
+  flex: none;
   flex-direction: column;
   contain: layout style;
+  outline: none;
+}
+.ks-side-window:not([data-docked]) {
+  --side-prose: calc(var(--thread-prose-size) - 0.5px);
+  --bg-app: var(--bg-raised);
+  --background: var(--bg-raised);
+
+  position: absolute;
+  z-index: 30;
+  /* Keep the scroll range until useSideFrame applies the floating height. */
+  max-height: 100%;
   border-radius: calc(var(--radius) * 8 / 3);
   background: var(--bg-raised);
   box-shadow:
     0 0 0 1px var(--border-subtle),
     var(--elevation-dialog);
-  outline: none;
-  pointer-events: auto;
   transform-origin: 100% 100%;
   animation: ks-side-in var(--duration-base) var(--ease) backwards;
 }
 .ks-side-window[data-dragging] {
   user-select: none;
   cursor: grabbing;
+}
+.ks-side-window[data-docked][data-dragging] {
+  cursor: col-resize;
+}
+.ks-side__divider {
+  position: absolute;
+  inset: 0 auto 0 -4px;
+  z-index: 3;
+  width: 9px;
+  touch-action: none;
+  cursor: col-resize;
+  user-select: none;
+  outline: none;
+}
+.ks-side__divider::before {
+  position: absolute;
+  inset: 0 4px;
+  content: '';
+  background: var(--border-subtle);
+}
+.ks-side__divider:is(:hover, :focus-visible)::before,
+.ks-side-window[data-dragging] .ks-side__divider::before {
+  inset-inline: 3px;
+  background: var(--control-on);
 }
 @keyframes ks-side-in {
   from {
@@ -74,8 +98,11 @@
 .ks-side-window .ks-composer-gutter__inner {
   padding: 0 10px 10px;
 }
+.ks-side-window[data-docked] .ks-composer-gutter__inner {
+  padding: 0 18px 1.5rem;
+}
 
-/* The title bar, all of which moves the window. */
+/* The title bar moves the floating window. */
 .ks-side__head {
   display: flex;
   flex: none;
@@ -83,13 +110,15 @@
   gap: 2px;
   height: calc(46px * var(--ui-scale));
   padding: 0 9px 0 8px;
+  user-select: none;
+}
+.ks-side-window:not([data-docked]) .ks-side__head {
   cursor: grab;
   touch-action: none;
-  user-select: none;
 }
 .ks-side-window[data-dragging] .ks-side__head,
 .ks-side-window[data-dragging] .ks-side__head button {
-  cursor: grabbing;
+  cursor: inherit;
 }
 .ks-side__name,
 .ks-side__sum {

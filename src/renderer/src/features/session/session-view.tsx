@@ -36,7 +36,7 @@ import { BarGroup, BarRoom, TopBar } from '@renderer/features/shell/top-bar'
 import { useSideChat } from '@renderer/features/side-window/side-context'
 import { useLoadedSides } from '@renderer/features/side-window/use-sides'
 import { EachVisit } from '@renderer/features/split/each-visit'
-import { PaneContext, usePane } from '@renderer/features/split/pane-context'
+import { PaneContext, usePane, type PaneContextValue } from '@renderer/features/split/pane-context'
 import { StepSentBack } from '@renderer/features/tasks/step-crumb'
 import { ProjectConfigSkippedBanner } from './project-config-banner'
 import { RestartBanner } from './restart-banner'
@@ -695,7 +695,10 @@ function SessionBody({
         ) : embedded ? null : (
           <SessionHeader summary={summary} session={session} />
         )}
-        <PaneContext value={threadPane}>
+        <SessionStage
+          pane={threadPane}
+          side={sides && <SideChats sessionId={sessionId} connected={!away} />}
+        >
           <FloatingBoardStage
             panel={sessionId}
             enabled={boardHost}
@@ -838,7 +841,7 @@ function SessionBody({
               </div>
             </div>
           </FloatingBoardStage>
-        </PaneContext>
+        </SessionStage>
         <AnimatePresence>
           {lit && (
             <SurfaceLight
@@ -853,7 +856,6 @@ function SessionBody({
           <Announcer summary={summary} name={name} />
         </EachVisit>
         <PausedTitle pause={waitingPause.keys} />
-        {sides && <SideChats sessionId={sessionId} connected={!away} />}
       </div>
     </LinkSessionContext>
   )
@@ -861,17 +863,33 @@ function SessionBody({
 
 const SideWindow = lazyPart(() => import('@renderer/features/side-window/side-window'))
 
+/** Both the thread and its composer make room for a docked chat. */
+function SessionStage({
+  pane,
+  side,
+  children,
+}: {
+  pane: PaneContextValue | null
+  side: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <div className={side ? 'relative flex min-h-0 flex-1' : 'contents'}>
+      <PaneContext value={pane}>{children}</PaneContext>
+      {side}
+    </div>
+  )
+}
+
 /** The side chats of the session on screen, and their window while it is open. */
 function SideChats({ sessionId, connected }: { sessionId: string; connected: boolean }) {
   useLoadedSides(sessionId, connected)
   const open = useSideWindow(sessionId, (window) => window.open)
   if (!open) return null
   return (
-    <div className="ks-side-area">
-      <PartBoundary>
-        <SideWindow sessionId={sessionId} />
-      </PartBoundary>
-    </div>
+    <PartBoundary>
+      <SideWindow sessionId={sessionId} />
+    </PartBoundary>
   )
 }
 

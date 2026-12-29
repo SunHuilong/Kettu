@@ -1,10 +1,24 @@
-import { useEffect, useLayoutEffect, useRef, type PointerEvent } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+} from 'react'
+import {
+  SIDE_PANEL_KEY_STEP_LARGE_PX,
+  SIDE_PANEL_KEY_STEP_PX,
+} from '@renderer/features/shell/side-panel-resize'
+import { MIN_PANE_WIDTH } from '@renderer/features/split/layout'
 import {
   SIDE_HOME,
   SIDE_MARGIN,
   SIDE_MAX_HEIGHT,
   SIDE_MIN,
   placeWithin,
+  setSideDock,
   setSidePlace,
   useSidesStore,
   type SidePlace,
@@ -54,14 +68,32 @@ function resized(
 export function useSideFrame() {
   const frame = useRef<HTMLElement>(null)
   const place = useSidesStore((s) => s.place)
+  const dock = useSidesStore((s) => s.dock)
+  const [room, setRoom] = useState(0)
+  const fits = room >= SIDE_MIN.width
+  const docked = dock.enabled && fits
   const dragging = useRef(false)
 
-  const areaOf = (): HTMLElement | null => (frame.current?.offsetParent as HTMLElement) ?? null
+  const areaOf = (): HTMLElement | null => frame.current?.parentElement ?? null
 
   const put = (next: SidePlace): SidePlace | null => {
     const el = frame.current
     const area = areaOf()
     if (!el || !area || area.clientWidth === 0) return null
+    if (docked) {
+      const width = Math.max(
+        SIDE_MIN.width,
+        Math.min(next.width, area.clientWidth - MIN_PANE_WIDTH),
+      )
+      Object.assign(el.style, {
+        width: `${width}px`,
+        right: '',
+        bottom: '',
+        height: '',
+        maxHeight: '',
+      })
+      return { ...next, width }
+    }
     const size = { width: area.clientWidth, height: area.clientHeight }
     el.style.width = `${Math.min(next.width, size.width - 2 * SIDE_MARGIN)}px`
     el.style.height = next.height === null ? '' : `${next.height}px`
@@ -73,19 +105,22 @@ export function useSideFrame() {
     return fit
   }
 
+  const sync = useEffectEvent(() => {
+    const area = areaOf()
+    if (!area?.clientWidth) return
+    setRoom(area.clientWidth - MIN_PANE_WIDTH)
+    if (!dragging.current) put(docked ? { ...place, width: dock.width } : place)
+  })
   useLayoutEffect(() => {
-    put(place)
     const el = frame.current
     const area = areaOf()
     if (!el || !area) return
-    const sizes = new ResizeObserver(() => {
-      if (!dragging.current) put(useSidesStore.getState().place)
-    })
-    sizes.observe(el)
+    sync()
+    const sizes = new ResizeObserver(() => sync())
+    if (!docked) sizes.observe(el)
     sizes.observe(area)
     return () => sizes.disconnect()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `put` reads only refs.
-  }, [place])
+  }, [place, docked, dock.width])
 
   const stop = useRef<(() => void) | null>(null)
   useEffect(() => () => stop.current?.(), [])
@@ -139,7 +174,8 @@ export function useSideFrame() {
       if (!last) return
       el.style.translate = ''
       put(last)
-      setSidePlace(last)
+      if (docked) setSideDock({ width: last.width })
+      else setSidePlace(last)
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', end)
@@ -183,11 +219,39 @@ export function useSideFrame() {
     const size = { width: area.clientWidth, height: area.clientHeight }
     const { height } = useSidesStore.getState().place
     const at = (dx: number, dy: number): SidePlace => {
+      if (docked) return { ...from, width: from.width - dx }
       const next = resized(from, edge, dx, dy, size)
       return next.height === null && height !== null ? { ...next, height: from.height } : next
     }
     follow(event, 0, at, put)
   }
 
-  return { frame, onMoveStart, onResizeStart, onReset: () => setSidePlace(SIDE_HOME) }
+  const width = Math.min(dock.width, room)
+  const onKeyDown = (event: KeyboardEvent) => {
+    const step = event.shiftKey ? SIDE_PANEL_KEY_STEP_LARGE_PX : SIDE_PANEL_KEY_STEP_PX
+    if (event.key === 'ArrowLeft') setSideDock({ width: Math.min(room, width + step) })
+    else if (event.key === 'ArrowRight')
+      setSideDock({ width: Math.max(SIDE_MIN.width, width - step) })
+    else if (event.key === 'Home') setSideDock({ width: SIDE_HOME.width })
+    else return
+    event.preventDefault()
+    event.stopPropagation()
+  }
+
+  return {
+    frame,
+    docked,
+    fits,
+    onMoveStart,
+    onResizeStart,
+    onReset: () => setSidePlace(SIDE_HOME),
+    divider: {
+      'aria-valuenow': width,
+      'aria-valuemin': SIDE_MIN.width,
+      'aria-valuemax': room,
+      onPointerDown: (event: PointerEvent<HTMLElement>) => onResizeStart(event, 'w'),
+      onDoubleClick: () => setSideDock({ width: SIDE_HOME.width }),
+      onKeyDown,
+    },
+  }
 }
